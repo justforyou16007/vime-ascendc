@@ -91,12 +91,23 @@ ENV DEBIAN_FRONTEND=noninteractive \
 #   Node 20           : Claude Code CLI needs Node >= 18 (Ubuntu22 apt ships Node 12)
 RUN apt-get update -qq && \
     apt-get install -y --no-install-recommends \
-      build-essential curl git libjemalloc2 libpython3.11-dev && \
+      build-essential curl git libjemalloc2 libpython3.11-dev openssh-server && \
     rm -rf /var/lib/apt/lists/* && \
     curl -fsSL https://deb.nodesource.com/setup_20.x | bash - && \
     apt-get install -y nodejs && \
     rm -rf /var/lib/apt/lists/* && \
-    node --version && npm --version
+    node --version && npm --version && \
+    mkdir -p /var/run/sshd /root/.ssh && chmod 700 /root/.ssh && \
+    printf '%s\n' \
+      'PermitRootLogin prohibit-password' \
+      'PubkeyAuthentication yes' \
+      'PasswordAuthentication no' \
+      'PermitUserEnvironment yes' \
+      'AllowTcpForwarding yes' \
+      'GatewayPorts no' \
+      'ClientAliveInterval 30' \
+      'ClientAliveCountMax 6' \
+      > /etc/ssh/sshd_config.d/99-polar-sandbox.conf
 
 # torch + torch_npu
 RUN pip install --no-cache-dir ${PIP_EXTRA} \
@@ -130,4 +141,9 @@ RUN { source /usr/local/Ascend/ascend-toolkit/set_env.sh 2>/dev/null \
 ENV ACL_OP_INIT_MODE=1 \
     LD_PRELOAD=/usr/lib/aarch64-linux-gnu/libjemalloc.so.2
 
-CMD ["/bin/bash"]
+COPY entrypoint-ssh.sh /usr/local/bin/entrypoint-ssh.sh
+RUN chmod +x /usr/local/bin/entrypoint-ssh.sh
+
+EXPOSE 22
+ENTRYPOINT ["/usr/local/bin/entrypoint-ssh.sh"]
+CMD []

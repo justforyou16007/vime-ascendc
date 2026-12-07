@@ -50,6 +50,7 @@ find "${BUILD_CTX}/tilelang-src" -depth \
      -exec rm -rf {} + 2>/dev/null || true
 
 cp "${SCRIPT_DIR}/Dockerfile.ascendc-tilelang" "${BUILD_CTX}/"
+cp "${SCRIPT_DIR}/entrypoint-ssh.sh" "${BUILD_CTX}/"
 echo "  build context size: $(du -sh "${BUILD_CTX}" | cut -f1)"
 
 # ── Step 3: docker build ─────────────────────────────────────────────────────

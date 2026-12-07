@@ -137,7 +137,11 @@ def resolve_polar_slime_config(args: Any) -> PolarSlimeConfig:
         if request_timeout <= 0:
             raise ValueError("rollout_request_timeout must be greater than 0")
 
-    callback_host = str(getattr(args, "polar_callback_host", "127.0.0.1")).strip()
+    raw_callback_host = getattr(args, "polar_callback_host", None)
+    if raw_callback_host is None:
+        callback_host = "127.0.0.1"
+    else:
+        callback_host = str(raw_callback_host).strip()
     if not callback_host:
         raise ValueError("polar_callback_host must be a non-empty host or IP")
     if callback_host in {"0.0.0.0", "::"}:

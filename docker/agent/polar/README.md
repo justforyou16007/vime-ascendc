@@ -12,27 +12,44 @@ deploy it alongside the vime training image.
 - runs each task inside the **sandbox** image (`ascendc-tilelang`, see
   `../sandbox/`).
 
-## Pull
+## Pull (git submodule)
 
-```
-git clone https://github.com/BryanChen408/ProRL-Agent-Server.git polar
-cd polar
-git checkout feat/ascendc-rl-t2a   # tentative branch for the ascendc/operator + t2a scenario
+Polar is tracked as a git submodule at `third_party/ProRL-Agent-Server` (forked to
+`https://github.com/justforyou16007/ProRL-Agent-Server.git`, branch
+`feat/ascendc-rl-t2a-remote-ssh`):
+
+```bash
+git submodule update --init --recursive third_party/ProRL-Agent-Server
+cd third_party/ProRL-Agent-Server
 pip install -e .                   # pure-python; no NPU compile needed
 ```
 
-## Deploy
+## Deploy (Standalone Polar Host + RESTful API + SSH/PEM)
 
-Polar is launched from its own `deploy/ascend_operator/` scripts. After building
-the sandbox image and pointing the profile at it (see `../sandbox/README.md`):
+When deploying Polar on a **non-training host** with remote sandbox containers:
+1. Edit `deploy/ascend_operator/profile.t2a.remote_ssh.yaml` and replace all `<PLACEHOLDER_...>` fields:
+   - `service.rollout_url` / `service.gateway_url` -> Polar host IP
+   - `service.sglang_router_url` -> training-side vLLM router (`VLLM_ROUTER_IP:VLLM_ROUTER_PORT`)
+   - `operator.runtime.rest_api.*` -> container management RESTful API endpoints/token (async 3-step: create -> poll status -> get SSH info; teardown: stop -> delete)
+   - `operator.runtime.ssh.pem_path` -> PEM private key on the Polar host (`chmod 600`)
+2. Start Polar on the non-training host:
 
-```
-cd polar
-POLAR_PROFILE=deploy/ascend_operator/profile.ascendc.yaml \
+```bash
+cd third_party/ProRL-Agent-Server
+POLAR_PROFILE=deploy/ascend_operator/profile.t2a.remote_ssh.yaml \
 POLAR_RUN_ID=polar_$(date +%Y%m%d_%H%M%S) \
-NO_PROXY=127.0.0.1,localhost,<hosts> no_proxy=127.0.0.1,localhost,<hosts> \
+NO_PROXY=127.0.0.1,localhost,<train-host>,<vllm-host>,<polar-host> \
+no_proxy=127.0.0.1,localhost,<train-host>,<vllm-host>,<polar-host> \
   bash deploy/ascend_operator/restart_polar_host.sh
 ```
+
+3. On the training host (`start_sync_hybrid.sh` / `start_pd_worker.sh`), set:
+   - `POLAR_HOST=<polar-host>` (or `POLAR_ROLLOUT_URL=http://<polar-host>:8180`)
+   - `POLAR_CALLBACK_HOST=<train-head-ip>` (so Polar can POST `/callback/task_result` back to the trainer driver)
+
+Traffic topology:
+- Trainer <-> Polar: direct HTTP (task submit, `/callback/task_result`, policy pause/resume, vLLM proxy)
+- Polar <-> Sandbox container: RESTful API (lifecycle) + SSH/PEM (exec, tar file sync, `-R` reverse tunnel mapping container `127.0.0.1:18100` to Polar gateway `:8200`)
 
 ## Scenarios (profile + runtime)
 

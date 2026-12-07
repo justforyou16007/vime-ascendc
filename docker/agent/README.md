@@ -9,14 +9,15 @@ CANN 9.0.0**。这是**统一入口**——下面先讲三块怎么拼、外部�
 |-----|------|--------|
 | [`training/`](training/) | `vime:a3-release` | RL **训练镜像**:vllm / vllm-ascend / Megatron / MindSpeed / fla_npu,各自从**官方上游** pin 版本 + 小 patch。NPU 自定义算子首次进容器再编(build 期无 NPU)。 |
 | [`sandbox/`](sandbox/) | `ascendc-tilelang:v1`(profile 里现名 `sandbox:v1`) | Polar agent 跑任务的**沙箱镜像**:TileLang(源码编)+ torch/torch_npu + cmake<4 + Claude Code CLI。 |
-| [`polar/`](polar/) | — | **Polar**(`ProRL-Agent-Server`,agentic RL server)。独立私仓拉取,分支 `feat/ascendc-rl-t2a`;经 slime_bridge 驱动训练,在沙箱镜像里跑任务 rollout。 |
+| [`polar/`](polar/) | — | **Polar**(`ProRL-Agent-Server`,agentic RL server)。以 git submodule 纳入 `third_party/ProRL-Agent-Server`（分支 `feat/ascendc-rl-t2a-remote-ssh`）；支持独立部署在非训练主机上，通过 RESTful API 管理容器生命周期，并通过 SSH + PEM 认证（含 `-R` 反向端口转发）驱动沙箱容器。 |
 
 ```
   training/  vime:a3-release   (RL 训练器: actor + vLLM rollout)
-        │  slime_bridge(权重同步 / 任务 I/O)
-  polar/    ProRL-Agent-Server (agent server: triton / ascendc 算子任务)
-        │  拉起任务子容器
-  sandbox/  ascendc-tilelang   (每任务执行环境: tilelang / AscendC)
+        │  直连 HTTP（任务提交/回调 + vLLM proxy）
+  polar/    third_party/ProRL-Agent-Server (部署在非训练主机)
+        │  RESTful API（创建→轮询状态→查 SSH 信息→停止→删除）
+        │  SSH + PEM（命令执行 / tar 同步 / -R 反向隧道转发模型请求）
+  sandbox/  ascendc-tilelang   (每任务执行环境: sshd + tilelang / AscendC)
 ```
 
 ## 外部使用流程(按此顺序)

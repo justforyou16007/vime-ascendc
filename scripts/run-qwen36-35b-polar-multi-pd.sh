@@ -216,7 +216,18 @@ if [ -n "${SOCKET_IFNAME}" ]; then
    CURRENT_IP=${CURRENT_IP:-$(ifconfig "${SOCKET_IFNAME}" 2>/dev/null | grep -Eo 'inet (addr:)?([0-9]{1,3}\.){3}[0-9]{1,3}' | awk '{print $NF}')}
 fi
 CURRENT_IP=${CURRENT_IP:-$(hostname -I | awk '{print $1}')}
-export no_proxy="127.0.0.1,localhost,${MASTER_ADDR},${CURRENT_IP},${ROLLOUT_NODE_IP}${no_proxy:+,${no_proxy}}"
+POLAR_HOST=${POLAR_HOST:-}
+POLAR_ROLLOUT_PORT=${POLAR_ROLLOUT_PORT:-8180}
+if [ -z "${POLAR_ROLLOUT_URL:-}" ]; then
+   if [ -n "${POLAR_HOST}" ]; then
+      POLAR_ROLLOUT_URL="http://${POLAR_HOST}:${POLAR_ROLLOUT_PORT}"
+   else
+      POLAR_ROLLOUT_URL="http://${MASTER_ADDR}:8080"
+   fi
+fi
+POLAR_URL_HOST=$(python3 -c 'import sys; from urllib.parse import urlparse; print(urlparse(sys.argv[1]).hostname or "")' "${POLAR_ROLLOUT_URL}")
+POLAR_CALLBACK_HOST=${POLAR_CALLBACK_HOST:-${MASTER_ADDR}}
+export no_proxy="127.0.0.1,localhost,${MASTER_ADDR},${CURRENT_IP},${ROLLOUT_NODE_IP}${POLAR_HOST:+,${POLAR_HOST}}${POLAR_URL_HOST:+,${POLAR_URL_HOST}}${no_proxy:+,${no_proxy}}"
 export NO_PROXY="${no_proxy}"
 if [ -z "${SOCKET_IFNAME}" ]; then
    SOCKET_IFNAME=$(ip -o addr show 2>/dev/null | awk -v t="${CURRENT_IP}" '{split($4,p,"/"); if (p[1]==t){print $2; exit}}')
@@ -244,9 +255,8 @@ else
    export ASCEND_RT_VISIBLE_DEVICES=${ASCEND_RT_VISIBLE_DEVICES:-0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15}
 fi
 echo "[topo] role=${NODE_ROLE} ip=${CURRENT_IP} if=${SOCKET_IFNAME} npus=${NPUS_PER_NODE} devices=${ASCEND_RT_VISIBLE_DEVICES}"
-echo "[topo] actor=${ACTOR_NUM_NODES}x${ACTOR_NUM_GPUS_PER_NODE}卡@${MASTER_ADDR} rollout=${ROLLOUT_NUM_GPUS}卡@${ROLLOUT_NODE_IP} per_engine=${ROLLOUT_NUM_GPUS_PER_ENGINE} proxy=${VLLM_ROUTER_IP}:${VLLM_ROUTER_PORT}"
+echo "[topo] actor=${ACTOR_NUM_NODES}x${ACTOR_NUM_GPUS_PER_NODE}卡@${MASTER_ADDR} rollout=${ROLLOUT_NUM_GPUS}卡@${ROLLOUT_NODE_IP} per_engine=${ROLLOUT_NUM_GPUS_PER_ENGINE} proxy=${VLLM_ROUTER_IP}:${VLLM_ROUTER_PORT} polar=${POLAR_ROLLOUT_URL} callback=${POLAR_CALLBACK_HOST}"
 
-POLAR_ROLLOUT_URL=${POLAR_ROLLOUT_URL:-http://${MASTER_ADDR}:8080}
 LOG_FILE=${LOG_FILE:-/mnt/pipeline-data/train_log/train_${RUN_ID}.log}
 if [[ "${LOG_FILE}" != /* ]]; then
    LOG_FILE="${VIME_ROOT}/${LOG_FILE}"
@@ -400,6 +410,7 @@ fi
 
 POLAR_ARGS=(
    --polar-url "${POLAR_ROLLOUT_URL}"
+   --polar-callback-host "${POLAR_CALLBACK_HOST}"
    --polar-run-id "${RUN_ID}"
    --polar-reward-key score
    --polar-task-id-template "{args.polar_run_id}-polar-op-{rollout_id}-{sample.group_index}"

@@ -665,6 +665,15 @@ def get_vime_extra_args_provider(add_custom_arguments=None):
             # vime core never reads them. Mirrors slime-ascend arguments.py:672-692.
             parser.add_argument("--polar-url", type=str, default=None)
             parser.add_argument("--polar-rollout-url", type=str, default=None)
+            parser.add_argument(
+                "--polar-callback-host",
+                type=str,
+                default=None,
+                help=(
+                    "Host or IP that the Polar rollout server can reach for /callback/task_result "
+                    "(required when Polar runs on a separate host from the trainer driver)."
+                ),
+            )
             parser.add_argument("--polar-run-id", type=str, default=None)
             parser.add_argument("--polar-reward-key", type=str, default=None)
             parser.add_argument("--polar-task-id-template", type=str, default="polar-slime-{rollout_id}-{sample.group_index}")
