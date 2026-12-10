@@ -9,14 +9,15 @@ CANN 9.0.0**。这是**统一入口**——下面先讲三块怎么拼、外部�
 |-----|------|--------|
 | [`training/`](training/) | `vime:a3-release` | RL **训练镜像**:vllm / vllm-ascend / Megatron / MindSpeed / fla_npu,各自从**官方上游** pin 版本 + 小 patch。NPU 自定义算子首次进容器再编(build 期无 NPU)。 |
 | [`sandbox/`](sandbox/) | `ascendc-tilelang:v1`(profile 里现名 `sandbox:v1`) | Polar agent 跑任务的**沙箱镜像**:TileLang(源码编)+ torch/torch_npu + cmake<4 + Claude Code CLI。 |
-| [`polar/`](polar/) | — | **Polar**(`ProRL-Agent-Server`,agentic RL server)。以 git submodule 纳入 `third_party/ProRL-Agent-Server`（分支 `feat/ascendc-rl-t2a-remote-ssh`）；支持独立部署在非训练主机上，通过 RESTful API 管理容器生命周期，并通过 SSH + PEM 认证（含 `-R` 反向端口转发）驱动沙箱容器。 |
+| [`polar/`](polar/) | — | **Polar**(`ProRL-Agent-Server`,agentic RL server)。保持独立 Python 包并以 git submodule 纳入 `third_party/ProRL-Agent-Server`（分支 `feat/ascendc-rl-t2a-remote-ssh`，可被其他仓库 `pip install` 复用）；支持部署在非训练主机上，提供标准 RESTful API 异步生命周期与 `fast_init` 预创建容器复用池（PID 白名单清理 + 仅清工作区 + 失效 REST 重建），并通过 SSH + PEM（含断联恢复与 `-R` 反向端口转发）驱动沙箱容器。 |
 
 ```
   training/  vime:a3-release   (RL 训练器: actor + vLLM rollout)
         │  直连 HTTP（任务提交/回调 + vLLM proxy）
-  polar/    third_party/ProRL-Agent-Server (部署在非训练主机)
-        │  RESTful API（创建→轮询状态→查 SSH 信息→停止→删除）
-        │  SSH + PEM（命令执行 / tar 同步 / -R 反向隧道转发模型请求）
+  polar/    third_party/ProRL-Agent-Server (独立 Python 包，部署在非训练主机)
+        │  标准模式：RESTful API（异步创建/轮询/查 SSH/停止/销毁，失败自动重建）
+        │  fast_init 模式：预创建 N 容器独占池（排队 2h 超时 / 白名单外杀进程 / 清工作区 / 坏容器 REST 重建）
+        │  SSH + PEM（脱离终端 exec 断联恢复 / tar 同步重试 / -R 反向隧道看门狗）
   sandbox/  ascendc-tilelang   (每任务执行环境: sshd + tilelang / AscendC)
 ```
 

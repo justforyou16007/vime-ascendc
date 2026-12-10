@@ -49,7 +49,27 @@ no_proxy=127.0.0.1,localhost,<train-host>,<vllm-host>,<polar-host> \
 
 Traffic topology:
 - Trainer <-> Polar: direct HTTP (task submit, `/callback/task_result`, policy pause/resume, vLLM proxy)
-- Polar <-> Sandbox container: RESTful API (lifecycle) + SSH/PEM (exec, tar file sync, `-R` reverse tunnel mapping container `127.0.0.1:18100` to Polar gateway `:8200`)
+- Polar <-> Sandbox container: RESTful API (async create/stop/delete + status polling + recreate retry) + SSH/PEM (detached exec with disconnect recovery, tar file sync with retry, `-R` reverse tunnel with watchdog mapping container `127.0.0.1:18100` to Polar gateway `:8200`)
+
+### Lifecycle Modes (`fast_init` switch)
+
+In `profile.t2a.remote_ssh.yaml` under `operator.runtime.fast_init`:
+- **`enabled: false` (standard mode)**: every rollout/eval runtime creates a new container via REST API (async polling up to `start_timeout_sec=900s`, retries on failure) and asynchronously stops/deletes it on completion.
+- **`enabled: true` (`fast_init` container reuse pool)**:
+  - Reuses a pool of `N` containers (either pre-created SSH entries with per-container `host`/`port`/`user`/`pem_path` in `fast_init.containers`, or REST-created up to `pool_size`).
+  - Strictly exclusive lease (1 task per container; when eval uses `refresh_runtime=true`, a session holds 2 distinct containers simultaneously, so configure `pool_size >= 2`). Overflow callers wait in a FIFO queue up to `acquire_timeout_sec` (default `7200s` = 2 hours).
+  - On first join, Polar records a baseline PID whitelist; on reuse/release, Polar kills all processes outside the whitelist and clears only the workspace directory (`workdir` + `/polar/session`).
+  - If a pooled container fails health check or reset, Polar deletes it via REST API and recreates a fresh replacement via REST API.
+
+### Standalone Reuse via `pip`
+
+`ProRL-Agent-Server` stays an independent pure-Python package so other repositories can reuse `polar.runtime` directly via `pip install`:
+
+```bash
+pip install "git+https://github.com/justforyou16007/ProRL-Agent-Server.git@feat/ascendc-rl-t2a-remote-ssh"
+```
+
+See `third_party/ProRL-Agent-Server/src/polar/runtime/README.md` for the standalone API guide.
 
 ## Scenarios (profile + runtime)
 
