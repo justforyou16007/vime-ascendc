@@ -12,31 +12,37 @@ deploy it alongside the vime training image.
 - runs each task inside the **sandbox** image (`ascendc-tilelang`, see
   `../sandbox/`).
 
-## Pull (git submodule)
+## Pull (git submodules)
 
-Polar is tracked as a git submodule at `third_party/ProRL-Agent-Server` (forked to
-`https://github.com/justforyou16007/ProRL-Agent-Server.git`, branch
-`feat/ascendc-rl-t2a-remote-ssh`):
+Both Polar and TrajEvo (`kernel-device-broker` branch, which ships `packages/ascendc-sandbox`) are tracked as git submodules:
+- `third_party/ProRL-Agent-Server` -> `https://github.com/justforyou16007/ProRL-Agent-Server.git` (`feat/ascendc-rl-t2a-remote-ssh`)
+- `third_party/trajevo` -> `https://github.com/justforyou16007/trajevo.git` (`kernel-device-broker`)
 
 ```bash
-git submodule update --init --recursive third_party/ProRL-Agent-Server
-cd third_party/ProRL-Agent-Server
-pip install -e .                   # pure-python; no NPU compile needed
+git submodule update --init third_party/ProRL-Agent-Server third_party/trajevo
+pip install -e third_party/ProRL-Agent-Server
+pip install -e third_party/trajevo/packages/ascendc-sandbox
 ```
 
-## Deploy (Standalone Polar Host + RESTful API + SSH/PEM)
+> Note: Do not run `--recursive` blindly unless you also want nested submodules inside `trajevo`; installing `third_party/ProRL-Agent-Server` and `third_party/trajevo/packages/ascendc-sandbox` directly keeps a single shared `polar.runtime` copy.
+
+## Deploy (Standalone Polar Host + `ascendc-sandbox` + RESTful API + SSH/PEM)
 
 When deploying Polar on a **non-training host** with remote sandbox containers:
-1. Edit `deploy/ascend_operator/profile.t2a.remote_ssh.yaml` and replace all `<PLACEHOLDER_...>` fields:
+1. Pick the profile:
+   - **SFT/RL aligned (`ascendc-sandbox`, recommended)**: `deploy/ascend_operator/profile.ascendc_sandbox.remote_ssh.yaml` — Polar Gateway proxies vLLM (token IDs, logprobs, policy version) while environment preparation, `.cannbot/skills`, pure source collection, and independent verification all delegate to `third_party/trajevo/packages/ascendc-sandbox`.
+   - **Legacy `operator_runtime_t2a`**: `deploy/ascend_operator/profile.t2a.remote_ssh.yaml`.
+2. Edit the chosen profile and replace all `<PLACEHOLDER_...>` fields:
    - `service.rollout_url` / `service.gateway_url` -> Polar host IP
    - `service.sglang_router_url` -> training-side vLLM router (`VLLM_ROUTER_IP:VLLM_ROUTER_PORT`)
+   - `operator_runtime.ascendc_sandbox.tasks_root` (for `ascendc_sandbox` profile) -> TrajEvo `TaskPackage` root directory
    - `operator.runtime.rest_api.*` -> container management RESTful API endpoints/token (async 3-step: create -> poll status -> get SSH info; teardown: stop -> delete)
    - `operator.runtime.ssh.pem_path` -> PEM private key on the Polar host (`chmod 600`)
-2. Start Polar on the non-training host:
+3. Start Polar on the non-training host:
 
 ```bash
 cd third_party/ProRL-Agent-Server
-POLAR_PROFILE=deploy/ascend_operator/profile.t2a.remote_ssh.yaml \
+POLAR_PROFILE=deploy/ascend_operator/profile.ascendc_sandbox.remote_ssh.yaml \
 POLAR_RUN_ID=polar_$(date +%Y%m%d_%H%M%S) \
 NO_PROXY=127.0.0.1,localhost,<train-host>,<vllm-host>,<polar-host> \
 no_proxy=127.0.0.1,localhost,<train-host>,<vllm-host>,<polar-host> \
