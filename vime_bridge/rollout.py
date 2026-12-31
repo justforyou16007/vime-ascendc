@@ -2,8 +2,8 @@
 
 Single entrypoint ``generate_rollout_polar_async`` routes training to a
 persistent background worker and evaluation to a one-shot submit+poll batch.
-Both paths speak Polar's async-only HTTP surface (``/rollout/task/submit`` +
-``/rollout/task/{task_id}``).
+Operator sessions submit TaskPackage names via ``/rollout/operator_samples/submit``
+and poll ``/rollout/task/{task_id}``. Polar owns the task files and verification.
 """
 
 from __future__ import annotations
@@ -593,7 +593,7 @@ def _require_transactional_scheduler(args: Any) -> None:
     mode = (
         getattr(args, "rollout_scheduler_mode", None)
         or getattr(args, "polar_scheduler_mode", None)
-        or "group"
+        or "session_pool"
     )
     if str(mode).strip().lower() != "session_pool":
         raise PolarRolloutSchedulerError(
@@ -1279,10 +1279,17 @@ def _build_submission_payload(
 
     first_sample = group[0]
     sample_metadata = copy.deepcopy(getattr(first_sample, "metadata", None) or {})
-    op_name = sample_metadata.get("op_name") or getattr(first_sample, "op_name", None)
-    if not op_name:
+    op_name = sample_metadata.get("op_name")
+    if (
+        not isinstance(op_name, str)
+        or not op_name.strip()
+        or op_name != op_name.strip()
+        or op_name in {".", ".."}
+        or "/" in op_name
+        or "\\" in op_name
+    ):
         raise PolarRolloutSchedulerError(
-            "operator_samples submit mode requires sample.metadata.op_name"
+            "sample.metadata.op_name must be a Polar TaskPackage directory name"
         )
 
     metadata = payload.get("metadata")
@@ -1296,7 +1303,7 @@ def _build_submission_payload(
         "instruction": str(payload["instruction"]),
         "num_samples": int(payload.get("num_samples") or len(group)),
         "sample": {
-            "op_name": str(op_name),
+            "op_name": op_name,
             "group_index": getattr(first_sample, "group_index", None),
             "index": getattr(first_sample, "index", None),
             "metadata": sample_metadata,
@@ -1307,32 +1314,7 @@ def _build_submission_payload(
         thin["profile"] = config.operator_profile
     if payload.get("timeout_seconds") is not None:
         thin["timeout_seconds"] = payload["timeout_seconds"]
-    _attach_operator_task_source(thin, config)
     return thin
-
-
-def _attach_operator_task_source(payload: dict[str, Any], config: PolarSlimeConfig) -> None:
-    tasks_dir = config.operator_tasks_dir
-    if not tasks_dir:
-        return
-    sample = payload.get("sample")
-    if not isinstance(sample, dict):
-        raise ValueError("operator_samples payload must include a sample mapping")
-    op_name = sample.get("op_name")
-    if not isinstance(op_name, str) or not op_name:
-        raise PolarRolloutSchedulerError(
-            "operator_samples submit mode requires sample.op_name to attach task source"
-        )
-    if "/" in op_name or "\\" in op_name or op_name in {".", ".."}:
-        raise PolarRolloutSchedulerError(
-            "operator_samples sample.op_name must be a file stem, not a path"
-        )
-    task_path = Path(tasks_dir) / f"{op_name}.py"
-    if task_path.name != f"{op_name}.py" or not task_path.is_file():
-        raise PolarRolloutSchedulerError(f"missing operator task source: {task_path}")
-    source = task_path.read_text(encoding="utf-8")
-    sample["task_source"] = source
-    sample["task_source_sha256"] = hashlib.sha256(source.encode("utf-8")).hexdigest()
 
 
 def _chunk_task_payloads(

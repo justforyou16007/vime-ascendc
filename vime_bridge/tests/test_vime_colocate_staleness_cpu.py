@@ -36,7 +36,6 @@ def _args(max_off_policy_steps=None, max_async_level=1, update_weights_interval=
         polar_url="http://polar:8080", polar_rollout_url=None, polar_run_id="run1",
         polar_reward_key="score", reward_key="score",
         polar_task_id_template="{args.polar_run_id}-op-{rollout_id}-{sample.group_index}",
-        operator_tasks_dir="/tmp/op_tasks", polar_tasks_dir=None,
         rollout_scheduler_mode="session_pool", rollout_max_active_sessions=16,
         rollout_release_on_postrun=True, rollout_min_complete_accept_fraction=0.6,
         rollout_max_async_level=max_async_level, rollout_request_timeout=4000,

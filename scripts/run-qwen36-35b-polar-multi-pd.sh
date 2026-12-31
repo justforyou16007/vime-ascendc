@@ -92,9 +92,7 @@ fi
 
 # ─── polar 数据 / 端点 ───
 POLAR_OUTPUT_DIR=${POLAR_OUTPUT_DIR:-output/polar_bridge}
-OPERATOR_DATA_ROOT=${OPERATOR_DATA_ROOT:-/home/docker/datasets/op_assets_cudallm_filtered189}
-OPERATOR_TASK_JSONL=${OPERATOR_TASK_JSONL:-${OPERATOR_DATA_ROOT}/operator_tasks.jsonl}
-OPERATOR_TASKS_DIR=${OPERATOR_TASKS_DIR:-${OPERATOR_DATA_ROOT}/op_tasks}
+POLAR_TASK_INDEX=${POLAR_TASK_INDEX:-/mnt/pipeline-data/polar/task_packages.jsonl}
 VLLM_ROUTER_PORT=${VLLM_ROUTER_PORT:-8001}    # polar profile 的推理端点指向它
 # PD proxy bind 在 RolloutManager 所在节点 = rollout 节点(见文件头说明),不是 head。
 VLLM_ROUTER_IP=${VLLM_ROUTER_IP:-${ROLLOUT_NODE_IP}}
@@ -153,7 +151,9 @@ if [ -n "${SOCKET_IFNAME}" ]; then
    CURRENT_IP=${CURRENT_IP:-$(ifconfig "${SOCKET_IFNAME}" 2>/dev/null | grep -Eo 'inet (addr:)?([0-9]{1,3}\.){3}[0-9]{1,3}' | awk '{print $NF}')}
 fi
 CURRENT_IP=${CURRENT_IP:-$(hostname -I | awk '{print $1}')}
-export no_proxy="127.0.0.1,localhost,${MASTER_ADDR},${CURRENT_IP},${ROLLOUT_NODE_IP}${no_proxy:+,${no_proxy}}"
+POLAR_ROLLOUT_URL=${POLAR_ROLLOUT_URL:-http://${MASTER_ADDR}:8180}
+POLAR_HOST=$(python3 -c 'import sys; from urllib.parse import urlparse; print(urlparse(sys.argv[1]).hostname or "")' "${POLAR_ROLLOUT_URL}")
+export no_proxy="127.0.0.1,localhost,${MASTER_ADDR},${CURRENT_IP},${ROLLOUT_NODE_IP},${POLAR_HOST}${no_proxy:+,${no_proxy}}"
 export NO_PROXY="${no_proxy}"
 if [ -z "${SOCKET_IFNAME}" ]; then
    SOCKET_IFNAME=$(ip -o addr show 2>/dev/null | awk -v t="${CURRENT_IP}" '{split($4,p,"/"); if (p[1]==t){print $2; exit}}')
@@ -172,6 +172,10 @@ export VIME_HOST_IP=${VIME_HOST_IP:-${CURRENT_IP}}
 # ─── 按角色定 ray 注册卡数与可见卡(与 layout 的 devices 必须对得上)───
 # Ascend 要求 ASCEND_RT_VISIBLE_DEVICES 升序(乱序 → torch_npu 见 0 卡)。
 if [ "${MASTER_ADDR}" = "${CURRENT_IP}" ]; then
+   if [ -z "${TRAIN_ONLY_DUMP:-}" ] && [ ! -s "${POLAR_TASK_INDEX}" ]; then
+      echo "[FATAL] Missing Polar TaskPackage index: ${POLAR_TASK_INDEX}. Run scripts/prepare_polar_tasks.py on the Polar host." >&2
+      exit 1
+   fi
    NODE_ROLE=head                                  # 训练节点:只暴露 0-7,8-15 留给宿主机 polar
    NPUS_PER_NODE=${NPUS_PER_NODE:-8}
    export ASCEND_RT_VISIBLE_DEVICES=${ASCEND_RT_VISIBLE_DEVICES:-0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15}
@@ -183,7 +187,6 @@ fi
 echo "[topo] role=${NODE_ROLE} ip=${CURRENT_IP} if=${SOCKET_IFNAME} npus=${NPUS_PER_NODE} devices=${ASCEND_RT_VISIBLE_DEVICES}"
 echo "[topo] actor=8卡@${MASTER_ADDR}  rollout=${ROLLOUT_NUM_GPUS}卡@${ROLLOUT_NODE_IP}(PD 1P3D tp4)  proxy=${VLLM_ROUTER_IP}:${VLLM_ROUTER_PORT}"
 
-POLAR_ROLLOUT_URL=${POLAR_ROLLOUT_URL:-http://${MASTER_ADDR}:8080}
 LOG_FILE=${LOG_FILE:-/mnt/pipeline-data/train_log/train_${RUN_ID}.log}
 if [[ "${LOG_FILE}" != /* ]]; then
    LOG_FILE="${VIME_ROOT}/${LOG_FILE}"
@@ -232,7 +235,7 @@ TOPO_ARGS=(
 ROLLOUT_ARGS=(
    --rollout-function-path vime_bridge.rollout.generate_rollout_polar_async
    --eval-function-path vime_bridge.rollout.generate_rollout_polar_async
-   --prompt-data "${OPERATOR_TASK_JSONL}"
+   --prompt-data "${POLAR_TASK_INDEX}"
    --input-key prompt
    --label-key label
    --metadata-key metadata
@@ -331,7 +334,6 @@ POLAR_ARGS=(
    --polar-run-id "${RUN_ID}"
    --polar-reward-key score
    --polar-task-id-template "{args.polar_run_id}-polar-op-{rollout_id}-{sample.group_index}"
-   --operator-tasks-dir "${OPERATOR_TASKS_DIR}"
    --rollout-max-async-level "${POLAR_MAX_ASYNC_LEVEL:-1}"
    --rollout-request-timeout "${POLAR_ROLLOUT_REQUEST_TIMEOUT:-21600}"
    --rollout-scheduler-mode session_pool

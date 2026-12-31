@@ -144,11 +144,7 @@ export NO_PROXY="${no_proxy}"
 VIME_DIR=/workspace/vime
 HF_CKPT="${HF_CKPT:-/home/docker/Qwen3.6-35B-A3B}"
 REF_LOAD="${REF_LOAD:-/home/docker/Qwen3.6-35B-A3B_fused_torch_dist}"
-# Operator-RL data: each JSONL row MUST carry metadata.op_name; OPERATOR_TASKS_DIR
-# holds the per-op task assets that polar loads. (Was dapo-math; operator_samples
-# submit mode requires op_name or every group is dropped.)
-PROMPT_DATA="${PROMPT_DATA:-/workspace/datasets/op_assets_cudallm_filtered189/operator_tasks.jsonl}"
-OPERATOR_TASKS_DIR="${OPERATOR_TASKS_DIR:-/workspace/datasets/op_assets_cudallm_filtered189/op_tasks}"
+POLAR_TASK_INDEX=${POLAR_TASK_INDEX:-/mnt/pipeline-data/polar/task_packages.jsonl}
 WANDB_HOST="${WANDB_HOST:-http://127.0.0.1:8088}"
 WANDB_PROJECT="${WANDB_PROJECT:-vime-qwen36-35b-a3b}"
 WANDB_GROUP="${WANDB_GROUP:-qwen36-35b-a3b-async-npu4-15}"
@@ -161,7 +157,7 @@ POLAR_ROUTER_PORT="${POLAR_ROUTER_PORT:-8001}"
 POLAR_MAX_ASYNC_LEVEL="${POLAR_MAX_ASYNC_LEVEL:-1}"
 POLAR_REQUEST_TIMEOUT="${POLAR_REQUEST_TIMEOUT:-8000}"
 POLAR_MIN_COMPLETE_ACCEPT_FRACTION="${POLAR_MIN_COMPLETE_ACCEPT_FRACTION:-0.6}"
-POLAR_SCHEDULER_MODE="${POLAR_SCHEDULER_MODE:-session_pool}"
+POLAR_SCHEDULER_MODE=session_pool
 POLAR_MAX_ACTIVE_SESSIONS="${POLAR_MAX_ACTIVE_SESSIONS:-16}"
 POLAR_RUN_ID="${POLAR_RUN_ID:-${WANDB_GROUP}}"
 POLAR_CONFIG_PATH="${POLAR_CONFIG_PATH:-${VIME_DIR}/runs/polar_config_qwen36_35b_a3b_${STAMP:-manual}.yaml}"
@@ -193,7 +189,7 @@ EOF
 
 echo "Using HF checkpoint: ${HF_CKPT}"
 echo "Using ref checkpoint: ${REF_LOAD}"
-echo "Using prompt data: ${PROMPT_DATA}"
+echo "Using Polar TaskPackage index: ${POLAR_TASK_INDEX}"
 echo "Using W&B host: ${WANDB_HOST}"
 echo "Using Polar rollout URL: ${POLAR_ROLLOUT_URL}"
 echo "Using Polar gateway URL: ${POLAR_GATEWAY_URL}"
@@ -218,11 +214,10 @@ python "${VIME_DIR}/train_async.py" \
   --save-interval 20 \
   --megatron-to-hf-mode raw \
   --optimization-level 0 \
-  --prompt-data "${PROMPT_DATA}" \
+  --prompt-data "${POLAR_TASK_INDEX}" \
   --input-key prompt \
   --label-key label \
   --metadata-key metadata \
-  --apply-chat-template \
   --rollout-shuffle \
   --save-debug-rollout-data "${RUN_ROOT}/debug/rollout_{rollout_id}.pt" \
   --save-debug-train-data "${RUN_ROOT}/debug/train_{rollout_id}_{rank}.pt" \
@@ -237,7 +232,6 @@ python "${VIME_DIR}/train_async.py" \
   --polar-run-id "${POLAR_RUN_ID}" \
   --polar-reward-key score \
   --polar-task-id-template '{args.polar_run_id}-polar-op-{rollout_id}-{sample.group_index}' \
-  --operator-tasks-dir "${OPERATOR_TASKS_DIR}" \
   --rollout-scheduler-mode "${POLAR_SCHEDULER_MODE}" \
   --rollout-max-active-sessions "${POLAR_MAX_ACTIVE_SESSIONS}" \
   --rollout-release-on-postrun \

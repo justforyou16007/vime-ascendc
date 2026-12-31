@@ -39,9 +39,7 @@ export POLAR_ROLLOUT_URL="${POLAR_ROLLOUT_URL:-http://80.48.5.64:8180}"
 export POLAR_GATEWAY_URL="${POLAR_GATEWAY_URL:-http://80.48.5.64:8200}"
 export POLAR_MAX_ACTIVE_SESSIONS=15 POLAR_ROLLOUT_REQUEST_TIMEOUT=21600
 export POLAR_MAX_ASYNC_LEVEL=1 POLAR_MIN_COMPLETE_ACCEPT_FRACTION=0.6
-export OPERATOR_DATA_ROOT="/home/docker/datasets/ascendc-rl-datasets/NPUKernelBench"
-export OPERATOR_TASK_JSONL="${OPERATOR_DATA_ROOT}/operator_tasks.npukernelbench.01_passed.jsonl"
-export OPERATOR_TASKS_DIR="${OPERATOR_DATA_ROOT}/op_tasks"
+export POLAR_TASK_INDEX=${POLAR_TASK_INDEX:-/mnt/pipeline-data/polar/task_packages.jsonl}
 export ROLLOUT_BATCH_SIZE=42 N_SAMPLES_PER_PROMPT=1 GLOBAL_BATCH_SIZE=42 NUM_ROLLOUT=1
 export USE_WANDB=0
 export HCCL_INTER_HCCS_DISABLE=false HCCL_INTRA_ROCE_ENABLE=1 HCCL_INTRA_PCIE_ENABLE=0 HCCL_BUFFSIZE=512
@@ -83,12 +81,12 @@ if not shards:
 for shard in shards:
     if not (model / shard).is_file() or (model / shard).stat().st_size == 0:
         fail(f'missing/empty weight shard: {model / shard}')
-data = Path(os.environ['OPERATOR_TASK_JSONL'])
+data = Path(os.environ['POLAR_TASK_INDEX'])
 rows = [json.loads(line) for line in data.read_text().splitlines() if line.strip()]
 if len(rows) < int(os.environ['ROLLOUT_BATCH_SIZE']):
     fail(f'dataset has only {len(rows)} rows')
-if not Path(os.environ['OPERATOR_TASKS_DIR']).is_dir():
-    fail('operator task assets directory does not exist')
+if any(not row.get('metadata', {}).get('op_name') for row in rows):
+    fail('missing Polar TaskPackage name in index')
 tp = int(os.environ['ROLLOUT_NUM_GPUS_PER_ENGINE'])
 if tp not in (1, 2, 4, 8, 16):
     fail('ROLLOUT_NUM_GPUS_PER_ENGINE must divide the 16 local devices')
