@@ -36,7 +36,6 @@ class PolarSlimeConfig:
     max_active_sessions: int
     max_owned_groups: int | None
     session_pool_pause_policy: str
-    operator_tasks_dir: str | None = None
     session_pool_release_on_postrun: bool = False
 
 
@@ -76,7 +75,11 @@ def resolve_polar_slime_config(args: Any) -> PolarSlimeConfig:
     max_concurrency = rollout_batch_size * max_async_level
     max_session_concurrency = max_concurrency * group_size
     max_sessions_per_task = _resolve_max_sessions_per_task(args)
-    scheduler_mode = str(_first_configured(args, "rollout_scheduler_mode", "polar_scheduler_mode", default="group")).strip().lower()
+    scheduler_mode = str(
+        _first_configured(args, "rollout_scheduler_mode", "polar_scheduler_mode", default="session_pool")
+    ).strip().lower()
+    if submit_mode == "operator_samples" and scheduler_mode != "session_pool":
+        raise ValueError("Polar TaskPackage rollouts require rollout_scheduler_mode=session_pool")
     if scheduler_mode not in {"group", "session_pool"}:
         raise ValueError("rollout_scheduler_mode must be 'group' or 'session_pool'")
     max_active_sessions = _resolve_max_active_sessions(args, default=max_session_concurrency)
@@ -146,10 +149,6 @@ def resolve_polar_slime_config(args: Any) -> PolarSlimeConfig:
         rollout_server_url=str(rollout_server_url).rstrip("/"),
         submit_mode=submit_mode,
         operator_profile=_optional_text(getattr(args, "polar_profile", None)),
-        operator_tasks_dir=_optional_text(
-            getattr(args, "operator_tasks_dir", None)
-            or getattr(args, "polar_tasks_dir", None)
-        ),
         task_template=task_template,
         task_id_template=str(
             getattr(args, "polar_task_id_template", "polar-slime-{rollout_id}-{sample.group_index}")

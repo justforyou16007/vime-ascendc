@@ -1,5 +1,8 @@
 # vime + Polar 启动参考
 
+> **spec-kv 的 AscendC 训练请按 [Polar 与 TrajEvo 部署指南](polar/README.md) 操作。**
+> 本文的本机 Docker 拓扑和历史 profile 仅作环境参考。TaskPackage 使用独立的 Polar 服务和远程沙箱，配置与启动命令以部署指南为准。
+
 面向已经把训练镜像 load 成容器后的使用者,目标是把单机/双机 **vime + Polar**
 算子 RL 训练稳定拉起来。改编自内部的 slime+polar 启动参考;**关键区别:vime 用
 vLLM/vllm-ascend 推理(不是 SGLang)**,并有一批 NPU 专属环境变量。
@@ -202,21 +205,9 @@ resource_layout.single_agent0-3_rollout4-7_train8-15.yaml # 单机:polar0-3/roll
 
 ## 7. 数据集路径
 
-vime 训练容器需能读到:
-
-```
-<DATA_ROOT>/operator_tasks.jsonl
-<DATA_ROOT>/op_tasks/
-```
-
-vime 默认(可覆盖):
-
-```
-OPERATOR_DATA_ROOT=<DATA_ROOT>
-# 或显式:
-OPERATOR_TASK_JSONL=<DATA_ROOT>/operator_tasks.jsonl
-OPERATOR_TASKS_DIR=<DATA_ROOT>/op_tasks
-```
+在 Polar 主机通过 `scripts/prepare_polar_tasks.py` 从任务包生成索引。
+训练侧的 `POLAR_TASK_INDEX` 指向该文件，默认值为 `/mnt/pipeline-data/polar/task_packages.jsonl`。
+每条记录的 `metadata.op_name` 对应 Polar 主机 `tasks_root` 下的一个任务目录。
 
 ---
 
@@ -238,7 +229,7 @@ RUN_ID=qwen36_polar_dual_$(date +%Y%m%d_%H%M%S) \
 RESOURCE_LAYOUT=scripts/resource_layout.dual88train64infer.yaml \
 POLAR_ROLLOUT_URL=http://<train-host>:8080 \
 VLLM_ROUTER_PORT=8001 \
-OPERATOR_DATA_ROOT=<DATA_ROOT> \
+POLAR_TASK_INDEX=/mnt/pipeline-data/polar/task_packages.jsonl \
 NUM_ROLLOUT=2 ROLLOUT_BATCH_SIZE=2 N_SAMPLES_PER_PROMPT=4 GLOBAL_BATCH_SIZE=8 \
   bash scripts/run-qwen36-35b-polar-minimal.sh
 ```
@@ -284,7 +275,7 @@ NNODES=1 NPUS_PER_NODE=12 \
 RUN_ID=qwen36_polar_single_$(date +%Y%m%d_%H%M%S) \
 RESOURCE_LAYOUT=scripts/resource_layout.single_agent0-3_rollout4-7_train8-15.yaml \
 POLAR_ROLLOUT_URL=http://<host>:8080 VLLM_ROUTER_PORT=8001 \
-OPERATOR_DATA_ROOT=<DATA_ROOT> \
+POLAR_TASK_INDEX=/mnt/pipeline-data/polar/task_packages.jsonl \
 NUM_ROLLOUT=2 ROLLOUT_BATCH_SIZE=2 N_SAMPLES_PER_PROMPT=4 GLOBAL_BATCH_SIZE=8 \
   bash scripts/run-qwen36-35b-polar-minimal.sh
 ```

@@ -30,9 +30,7 @@ ROLLOUT_NUM_GPUS_PER_ENGINE=${ROLLOUT_NUM_GPUS_PER_ENGINE:-4}
 
 # ─── polar 数据 / 端点 ───
 POLAR_OUTPUT_DIR=${POLAR_OUTPUT_DIR:-output/polar_bridge}
-OPERATOR_DATA_ROOT=${OPERATOR_DATA_ROOT:-/mnt/share/c00937190/datasets/op_tasks/op_assets_cudallm_filtered189}
-OPERATOR_TASK_JSONL=${OPERATOR_TASK_JSONL:-${OPERATOR_DATA_ROOT}/operator_tasks.jsonl}
-OPERATOR_TASKS_DIR=${OPERATOR_TASKS_DIR:-${OPERATOR_DATA_ROOT}/op_tasks}
+POLAR_TASK_INDEX=${POLAR_TASK_INDEX:-/mnt/pipeline-data/polar/task_packages.jsonl}
 VLLM_ROUTER_PORT=${VLLM_ROUTER_PORT:-8001}    # profile.vime.yaml 推理端点指向它
 
 # ─── 环境 ───
@@ -127,7 +125,7 @@ TOPO_ARGS=(
 ROLLOUT_ARGS=(
    --rollout-function-path vime_bridge.rollout.generate_rollout_polar_async
    --eval-function-path vime_bridge.rollout.generate_rollout_polar_async
-   --prompt-data "${OPERATOR_TASK_JSONL}"
+   --prompt-data "${POLAR_TASK_INDEX}"
    --input-key prompt
    --label-key label
    --metadata-key metadata
@@ -152,7 +150,6 @@ POLAR_ARGS=(
    --polar-run-id "${RUN_ID}"
    --polar-reward-key score
    --polar-task-id-template "{args.polar_run_id}-polar-op-{rollout_id}-{sample.group_index}"
-   --operator-tasks-dir "${OPERATOR_TASKS_DIR}"
    --rollout-max-async-level "${POLAR_MAX_ASYNC_LEVEL:-1}"
    --rollout-request-timeout "${POLAR_ROLLOUT_REQUEST_TIMEOUT:-8000}"
    --rollout-scheduler-mode session_pool

@@ -669,8 +669,6 @@ def get_vime_extra_args_provider(add_custom_arguments=None):
             parser.add_argument("--polar-reward-key", type=str, default=None)
             parser.add_argument("--polar-task-id-template", type=str, default="polar-slime-{rollout_id}-{sample.group_index}")
             parser.add_argument("--polar-instruction-template", type=str, default=None)
-            parser.add_argument("--operator-tasks-dir", type=str, default=None)
-            parser.add_argument("--polar-tasks-dir", type=str, default=None)
             parser.add_argument("--rollout-max-async-level", type=int, default=None)
             parser.add_argument("--polar-max-async-level", type=int, default=None)
             # 不传 = 沿用 max_async_level + update_weights_interval 的推导值(下限 2)。

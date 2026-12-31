@@ -35,7 +35,6 @@ def _polar_args(start_rollout_id=0, max_async_level=2, update_weights_interval=1
         polar_url="http://polar:8080", polar_rollout_url=None, polar_run_id="run1",
         polar_reward_key="score", reward_key="score",
         polar_task_id_template="{args.polar_run_id}-op-{rollout_id}-{sample.group_index}",
-        operator_tasks_dir="/tmp/op_tasks", polar_tasks_dir=None,
         rollout_scheduler_mode=scheduler_mode, rollout_max_active_sessions=16,
         rollout_max_owned_groups=4,
         rollout_release_on_postrun=True, rollout_min_complete_accept_fraction=0.6,
@@ -423,9 +422,10 @@ def test_session_pool_drain_primitives():
 
 
 def test_group_mode_admission_pause_resume():
-    # What prepare_policy_update / finish_policy_update drive in group mode.
-    worker = AsyncPolarRolloutWorker(_polar_args(scheduler_mode="group"),
-                                     _DummyDataSource())
+    # Only generic task_request clients can use group scheduling.
+    args = _polar_args(scheduler_mode="group")
+    args.polar_task_template = {"agent": {"name": "test"}}
+    worker = AsyncPolarRolloutWorker(args, _DummyDataSource())
     worker.pause_admission()
     assert worker._admission_paused is True
     worker.resume_admission()
@@ -482,8 +482,10 @@ def test_scheduler_loops_open_clients_in_their_own_scope(monkeypatch):
             return None
 
     async def run_loop(mode):
-        worker = AsyncPolarRolloutWorker(_polar_args(scheduler_mode=mode),
-                                         _DummyDataSource())
+        args = _polar_args(scheduler_mode=mode)
+        if mode == "group":
+            args.polar_task_template = {"agent": {"name": "test"}}
+        worker = AsyncPolarRolloutWorker(args, _DummyDataSource())
         worker._running = False
 
         async def start_callback_listener():
